@@ -2,7 +2,7 @@ import json
 import os
 import asyncio
 import traceback
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI #type:ignore
 from schema import build_system_prompt
 from tools import TOOLS, run_tool
 from visuals import extract_visuals, legacy_chart_data
@@ -103,18 +103,31 @@ async def _visual_events(task):
     ]
 
 
-async def stream_answer(question: str, history: list, origin: str):
+# "data" / "docs" pin the answer to one source; "auto" lets the model pick per question
+MODE_TOOL = {"data": "query_database", "docs": "search_documents"}
+MODE_NOTE = {
+    "data": "For this question, use only the live database. Don't search documents.",
+    "docs": "For this question, use only the knowledge-base documents. Don't query the database; if the documents don't cover it, say so.",
+}
+
+
+async def stream_answer(question: str, history: list, origin: str, mode: str = "auto"):
     try:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         messages += history[-6:]
+        if mode in MODE_NOTE:
+            messages.append({"role": "system", "content": MODE_NOTE[mode]})
         messages.append({"role": "user", "content": question})
+        only = MODE_TOOL.get(mode)
+        tools = [t for t in TOOLS if t["function"]["name"] == only] if only else TOOLS
         sql_results = []
-        for _ in range(5):
+        for round_ in range(5):
             decision = await client.chat.completions.create(
                 model="gpt-4.1",
                 messages=messages,
-                tools=TOOLS,
-                tool_choice="auto",
+                tools=tools,
+                # force the pinned tool once; forcing every round would never let the model answer
+                tool_choice={"type": "function", "function": {"name": only}} if only and round_ == 0 else "auto",
                 temperature=0.1,
             )
             msg = decision.choices[0].message
