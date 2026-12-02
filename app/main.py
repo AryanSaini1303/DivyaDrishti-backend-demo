@@ -13,7 +13,7 @@ from auth import router as auth_router, require_user
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://aivoiceagent-bya9.vercel.app"],
+    allow_origins=["http://localhost:3000", "https://aivoiceagent-bya9.vercel.app","https://divya-drishti-frontend-demo.vercel.app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
