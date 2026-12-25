@@ -3,6 +3,19 @@ import os
 BUSINESS_RULES_BLOCK = """
 - inventory_movements is append-only; current stock comes from inventory_stock, never a raw SUM
 - All monetary values are in INR
+- Dates and times: created_at and every other *_at column is a timestamptz - a full date AND time,
+  stored in UTC - while users always mean days in India time (IST, Asia/Kolkata). Never compare a
+  timestamp to a bare date with "=": created_at = '2026-12-22' matches only the instant of midnight
+  and silently returns nothing. For one day, use a half-open IST range:
+    created_at >= '2026-12-22 00:00:00+05:30' AND created_at < '2026-12-23 00:00:00+05:30'
+  For relative days, compute the boundaries in IST, e.g. start of today:
+    date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'
+  To group by day or month, group on (created_at AT TIME ZONE 'Asia/Kolkata')::date or
+  date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata'). Columns of type date (*_date,
+  e.g. invoice_date, expected_delivery_date) hold no time and can be compared with "=" directly.
+- A payment's date is analytics_order_payments.recorded_at (when it was received), not the
+  order's created_at. "Payments on <day>" / "collected on <day>" filter recorded_at; "payments for
+  orders placed on <day>" filter orders.created_at and join the payments, whenever they were made.
 - "franchise" and "store" mean the same thing to users
 - is_active = false rows are soft-deleted; exclude unless explicitly asked for inactive/deleted
 - "This table has no direct column/link for that" is almost never the right place to stop. This

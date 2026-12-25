@@ -2,6 +2,8 @@ import json
 import os
 import asyncio
 import traceback
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from openai import AsyncOpenAI #type:ignore
 from schema import build_system_prompt
 from tools import TOOLS, run_tool
@@ -113,7 +115,9 @@ MODE_NOTE = {
 
 async def stream_answer(question: str, history: list, origin: str, mode: str = "auto"):
     try:
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        # the model has no clock: without today's date it guesses the year of "22nd December"
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%A, %d %B %Y")
+        messages = [{"role": "system", "content": f"{SYSTEM_PROMPT}\n\nToday is {today} (India time). A date without a year means the most recent one on or before today."}]
         messages += history[-6:]
         if mode in MODE_NOTE:
             messages.append({"role": "system", "content": MODE_NOTE[mode]})
@@ -163,6 +167,8 @@ async def stream_answer(question: str, history: list, origin: str, mode: str = "
                     {"tool": tc.function.name, "args": tc.function.arguments, "result": result}
                     for tc, result in zip(msg.tool_calls, safe_results)
                 ]
+                for d in meta["debug"]:  # show it in the uvicorn terminal too; the front end ignores it
+                    print(f"[debug] {d['tool']} {d['args']}\n[debug]   -> {str(d['result'])[:300]}", flush=True)
             yield ("meta", meta)
         messages.append({
             "role": "system",
